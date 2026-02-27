@@ -33,7 +33,10 @@ class DynamicObject:
 
     def keys(self):
         return list(self._data.keys())
-
+    
+    def values(self):
+        return list(self._data.values())
+    
     def to_dict(self):
         return dict(self._data)
 

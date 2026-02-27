@@ -63,6 +63,9 @@ class App:
             del item[property]
         self.generate_json()
 
+    def is_property_exist(self, property: str):
+        return property in self.model_schema.keys()
+    
     def reset_model(self):
         self.model_schema = DynamicObject()
         self.item_list = []
@@ -80,6 +83,11 @@ class App:
 
     def update_item_value(self, idx: int, property: str, value = None):
         self.item_list[idx][property] = value
+        self.generate_json()
+    
+    def clear_item_value(self, idx: int):
+        for key in self.item_list[idx]:
+            self.item_list[idx][key] = getattr(self.model_schema, key)
         self.generate_json()
 
     def generate_json(self):
