@@ -1,6 +1,8 @@
 from object import DynamicObject
 from json import dump, dumps, load, JSONDecodeError
 import subprocess, platform
+from utils.type_hint import TypeHint
+from utils.tool import is_file_path
 
 def copy2clip(text: str):        
     system = platform.system()
@@ -44,27 +46,54 @@ def copy2clip(text: str):
                 raise RuntimeError(
                     "No clipboard utility found (install xclip or xsel)."
                 )
-                
+
 class App:
     def __init__(self):
         self.model_schema = DynamicObject()
         self.item_list = []
         self.generated_json_str = ""
-    
-    def add_property(self, property: str, default_value = None):
-        self.model_schema.add_property(property, default_value)
+
+    def get_prop_order(self):
+        return self.model_schema.to_dict().keys()
+
+    def add_property(self, prop: str, default_value = None):
+        self.model_schema.add_property(prop, default_value)
         for item in self.item_list:
-            item[property] = default_value
-        self.generate_json()
-    
-    def delete_property(self, property: str):
-        self.model_schema.remove_property(property)
-        for item in self.item_list:
-            del item[property]
+            item[prop] = default_value
         self.generate_json()
 
-    def is_property_exist(self, property: str):
-        return property in self.model_schema.keys()
+    def delete_property(self, prop: str):
+        self.model_schema.remove_property(prop)
+        for item in self.item_list:
+            del item[prop]
+        self.generate_json()
+
+    def delete_properties(self, prop_indexes: list[int]):
+        properties = self.model_schema.remove_prop_from_indexes(prop_indexes)
+        for item in self.item_list:
+            for prop in properties:
+                del item[prop]
+        self.generate_json()
+        return properties
+
+    def move_prop_up(self, prop_indexes: list[int]):
+        self.model_schema.move_prop_up(prop_indexes)
+        self._move_item_list_prop()
+
+    def move_prop_down(self, prop_indexes: list[int]):
+        self.model_schema.move_prop_down(prop_indexes)
+        self._move_item_list_prop()
+
+    def _move_item_list_prop(self):
+        new_order = list(self.get_prop_order())
+
+        for i, old_item in enumerate(self.item_list):
+            self.item_list[i] = {prop: old_item[prop] for prop in new_order}
+     
+        self.generate_json()
+
+    def is_property_exist(self, prop: str):
+        return prop in self.model_schema.keys()
     
     def reset_model(self):
         self.model_schema = DynamicObject()
@@ -81,8 +110,8 @@ class App:
         self.item_list.pop(idx)
         self.generate_json()
 
-    def update_item_value(self, idx: int, property: str, value = None):
-        self.item_list[idx][property] = value
+    def update_item_value(self, idx: int, prop: str, value = None):
+        self.item_list[idx][prop] = value
         self.generate_json()
     
     def clear_item_value(self, idx: int):
@@ -112,6 +141,32 @@ class App:
             self.model_schema = imported_schema
             self.generate_json()
             
-    def export_schema(self, filename="schema.json"):
+    def export_schema(self, filename="schema.json", with_type_hint: bool = False):
         with open(filename, "w", encoding="utf-8") as f:
             dump(self.model_schema.to_dict(), f, indent=4, ensure_ascii=False)
+
+    def get_type_hint(self, value) -> TypeHint:
+        if value != "":
+            # 1. Check for bool
+            if value.lower() in ("true", "false"):
+                return TypeHint.BOOL
+
+            # 2. Check for int
+            try:
+                int(value)
+                return TypeHint.INT
+            except ValueError:
+                pass
+
+            # 3. Check for float
+            try:
+                float(value)
+                return TypeHint.FLOAT
+            except ValueError:
+                pass
+            
+            if is_file_path(value):
+                return TypeHint.FILE_PATH
+                
+            return TypeHint.STRING
+        return TypeHint.NIL

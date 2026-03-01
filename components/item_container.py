@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import messagebox 
-from util import get_event
-from components.base_frame import AppFrame, AppLabelFrame
+from utils.tool import get_event
+from components.base_frame import *
 
 class ItemContainer(AppFrame):
     def __init__(self, app, parent, *args, **kwargs):
@@ -38,11 +38,13 @@ class ItemContainer(AppFrame):
         self.on_del_item = get_event("on_del_item", kwargs)
         self.on_add_prop = get_event("on_add_prop", kwargs)
         self.on_del_prop = get_event("on_del_prop", kwargs)
+        self.on_move_property = get_event("on_move_property", kwargs)
     
     def _on_frame_configure(self, event):
         """Update scrollregion to match inner frame."""
         self.item_canvas.configure(scrollregion=self.item_canvas.bbox("all"))
 
+    @app_update
     def add_child(self):
         properties = self.app.model_schema.to_dict()
         if not properties:
@@ -59,28 +61,33 @@ class ItemContainer(AppFrame):
         self.item_canvas.configure(scrollregion=self.item_canvas.bbox("all"))
         self.item_children.append(new_item)
         self.on_add_item()
-        self.on_update()
             
+    @app_update
     def reset_item_children(self):
         for child in self.item_children:
             child.del_item()
-        self.on_update()
         
+    @app_update
     def add_schema_property(self, prop):
         if len(self.item_children) == 0:
             return
         for child in self.item_children:
             child.add_schema_property(prop)
         self.on_add_prop()
-        self.on_update()
     
-    def del_schema_property(self, prop):
+    @app_update
+    def del_schema_property(self, props):
         if len(self.item_children) == 0:
             return
         for child in self.item_children:
-            child.del_schema_property(prop)
+            child.del_schema_property(props)
         self.on_del_prop()
-        self.on_update()
+        
+    @app_update
+    def reorder_property(self):
+        for child in self.item_children:
+            child.reorder_property()
+        self.on_move_property()
             
 class ItemChild(AppLabelFrame):
     def __init__(self, app, idx, parent, *args, **kwargs):
@@ -98,17 +105,17 @@ class ItemChild(AppLabelFrame):
         self.button_frame = tk.Frame(self)
         self.button_frame.pack(fill="x", pady=5)
         
+        self.is_clearing_item = False
         properties = self.app.model_schema.to_dict()
         self.prop_widgets = {}
         self.entry_vars = {}
-        self.is_clearing_item = False
         for idx, (prop, value) in enumerate(properties.items()):
-            self.build_prop_input(idx, prop, value)
-            
+            self._build_prop_input(idx, prop, value)
+        prop_len = len(properties)
         tk.Button(self.button_frame, text="Clear", command=self.clear_item)\
-            .grid(row=len(properties), column=0, pady=5, sticky="w")
+            .grid(row=prop_len, column=0, pady=5, sticky="w")
         tk.Button(self.button_frame, text="Delete", fg="red", command=self.del_item)\
-            .grid(row=len(properties), column=1, pady=5, sticky="e")
+            .grid(row=prop_len, column=1, pady=5, sticky="e")
         
         self.update_idletasks()
         
@@ -117,7 +124,7 @@ class ItemChild(AppLabelFrame):
         self.on_clear = get_event("on_clear", kwargs)
         self.on_del = get_event("on_del", kwargs)
         
-    def build_prop_input(self, idx, prop, value = None):
+    def _build_prop_input(self, idx, prop, value = None):
         label = tk.Label(self.props_frame, text=prop)
         label.grid(row=idx, column=0, sticky="w", pady=3)
         
@@ -136,19 +143,35 @@ class ItemChild(AppLabelFrame):
     def add_schema_property(self, prop):
         prop_len = len(self.app.model_schema.keys())
         default_value = getattr(self.app.model_schema, prop)
-        self.build_prop_input(prop_len, prop, default_value)
+        self._build_prop_input(prop_len, prop, default_value)
     
-    def del_schema_property(self, prop):
-        label, entry = self.prop_widgets[prop]
-
-        label.destroy()
-        entry.destroy()
-
-        del self.prop_widgets[prop]
-        del self.entry_vars[prop]
-        
+    def del_schema_property(self, props):
+        for prop in props:
+            label, entry = self.prop_widgets[prop]
+            label.destroy()
+            entry.destroy()
+            del self.entry_vars[prop]
+            del self.prop_widgets[prop]
         self.refresh_grid_rows()
     
+    def reorder_property(self):
+        new_order = list(self.app.get_prop_order())
+        self.entry_vars = {
+            prop: self.entry_vars[prop]
+            for prop in new_order
+            if prop in self.entry_vars
+        }
+        self.prop_widgets = {
+            prop: self.prop_widgets[prop]
+            for prop in new_order
+            if prop in self.prop_widgets
+        }
+        for idx, prop in enumerate(new_order):
+            label, entry = self.prop_widgets[prop]
+            label.grid(row=idx, column=0, sticky="w", pady=3)
+            entry.grid(row=idx, column=1, sticky="w", padx=5, pady=3)
+        
+    @app_update
     def clear_item(self):
         self.is_clearing_item = True
         for idx, v in enumerate(self.entry_vars.values()):
@@ -157,20 +180,20 @@ class ItemChild(AppLabelFrame):
         self.is_clearing_item = False
         self.app.clear_item_value(self.item_idx)
         self.on_clear()
-        self.on_update()
     
+    @app_update
     def del_item(self):
         self.app.delete_item(self.item_idx)
         self.on_del()
-        self.on_update()
         self.destroy()
-        
+
+    @app_update
     def on_input_update_property_value(self, prop, value):
         if self.is_clearing_item is not None and self.is_clearing_item:
             return
         self.app.update_item_value(self.item_idx, prop, value)
-        self.on_update()
-        
+
+    @app_update
     def refresh_grid_rows(self):
         for new_idx, prop in enumerate(self.prop_widgets.keys()):
             label, entry = self.prop_widgets[prop]

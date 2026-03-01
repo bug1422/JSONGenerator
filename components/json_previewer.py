@@ -1,19 +1,28 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from app import App
-from components.base_frame import AppFrame
+from components.base_frame import *
 
 class JsonPreviewer(AppFrame):
     def __init__(self, app, parent, *args, **kwargs):
         super().__init__(app, parent, *args, **kwargs)
         buttons_frame = tk.Frame(self)
-        buttons_frame.pack(fill="x", padx=10, pady=10)
+        buttons_frame.pack(fill="x", padx=10, pady=5)
 
         tk.Button(buttons_frame, text="Copy to Clipboard",
-                command=self.copy_to_clipboard).pack(side="left", padx=5)
+                command=self.copy_to_clipboard
+        ).pack(side="left", padx=5)
 
         tk.Button(buttons_frame, text="Save JSON",
-                command=self.save_json).pack(side="left", padx=5)
+                command=self.save_json
+        ).pack(side="left", padx=5)
+
+        self.export_type_hint_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            buttons_frame,
+            text="Export item list with type hinting",
+            variable=self.export_type_hint_var
+        ).pack(side="left", padx=5)
 
         preview_frame = tk.LabelFrame(self, text="Generated JSON")
         preview_frame.pack(fill="both", expand=True, padx=10, pady=10)
@@ -26,10 +35,10 @@ class JsonPreviewer(AppFrame):
     def get_events(self, kwargs):
         super().get_events(kwargs)
         
+    @app_update
     def copy_to_clipboard(self):
         self.clipboard_clear()
         self.clipboard_append(self.app.generated_json_str)
-        self.update()
         
     def save_json(self):
         file_path = filedialog.asksaveasfilename(
